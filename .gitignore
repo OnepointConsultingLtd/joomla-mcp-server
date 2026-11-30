@@ -27,8 +27,10 @@ __pycache__/
 *.pyc
 
 # AI tooling
+.scratch/
 .claude/
 CLAUDE.md
+/GLOSSARY.md
 .cursor/
 
 # Graphify

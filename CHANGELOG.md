@@ -4,6 +4,8 @@ All notable release changes for MCP Server for Joomla are recorded here.
 
 ## Unreleased
 
+- Fixed `set_item_field_values` failing with HTTP 500 "Invalid field" when a calendar custom field was sent a date in the wrong form for its **Show Time** setting. A date and time sent to a field without a time is now cut down to its date, and a date sent to a field with a time gets `00:00:00` added. A value that is not a date in the form `YYYY-MM-DD` or `YYYY-MM-DD HH:MM:SS` (a `T` separator and a time without seconds are also accepted) is rejected with an error naming the field and the form it expects, before anything is written.
+
 ## 1.12.0 - 2026-11-21
 
 - Added a **Permissions** tab to the component Options. The **Manage Own Credentials** and **View Credential Audit** actions could not be granted to any user group before, so the self-service Credentials page was only reachable for users with **Access Administration Interface** (`core.manage`). The tab also lets you delegate **Configure ACL & Options**, the new **Configure Options** (Options without permissions) and **Access Administration Interface** for this component alone. Users granted **Access Administration Interface** can revoke other users' credentials. Approving, rejecting and deleting credentials, and pruning the audit trail, still require a Super User.

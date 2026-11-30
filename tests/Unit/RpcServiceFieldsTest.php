@@ -797,7 +797,149 @@ class RpcServiceFieldsTest extends TestCase
         $this->assertSame(['kept'], $cache->remember('article:12', static fn (): string => 'miss'));
     }
 
+    public function testCalendarValueLosesItsTimeWhenTheFieldShowsNoTime(): void
+    {
+        $result = $this->captureFieldValuePatch(
+            $this->fieldRecord(['name' => 'expires', 'type' => 'calendar', 'fieldparams' => ['showtime' => 0]]),
+            ['expires' => '2026-12-31 12:00:52']
+        );
+
+        // Joomla's calendar filter parses the value with the field's exact format and rejects the
+        // whole save as "Invalid field" when a date-only field is sent a time.
+        $this->assertSame(['expires' => '2026-12-31'], $result['patch']['body']);
+    }
+
+    public function testCalendarDateGainsMidnightWhenTheFieldShowsTime(): void
+    {
+        $result = $this->captureFieldValuePatch(
+            $this->fieldRecord(['name' => 'expires', 'type' => 'calendar', 'fieldparams' => ['showtime' => 1]]),
+            ['expires' => '2026-12-31']
+        );
+
+        $this->assertSame(['expires' => '2026-12-31 00:00:00'], $result['patch']['body']);
+    }
+
+    /**
+     * @dataProvider calendarValuesSentToJoomla
+     */
+    public function testCalendarValueReachesJoomlaInTheFieldFormat(int $showTime, mixed $value, mixed $sent): void
+    {
+        $result = $this->captureFieldValuePatch(
+            $this->fieldRecord(['name' => 'expires', 'type' => 'calendar', 'fieldparams' => ['showtime' => $showTime]]),
+            ['expires' => $value]
+        );
+
+        $this->assertSame(['expires' => $sent], $result['patch']['body']);
+    }
+
+    /**
+     * @return array<string, array{0:int, 1:mixed, 2:mixed}>
+     */
+    public static function calendarValuesSentToJoomla(): array
+    {
+        return [
+            'date, no time'               => [0, '2026-12-31', '2026-12-31'],
+            'datetime, with time'         => [1, '2026-12-31 12:00:52', '2026-12-31 12:00:52'],
+            'minutes only, with time'     => [1, '2026-12-31 12:00', '2026-12-31 12:00:00'],
+            'ISO separator, with time'    => [1, '2026-12-31T12:00:52', '2026-12-31 12:00:52'],
+            'ISO separator, no time'      => [0, '2026-12-31T12:00:52', '2026-12-31'],
+            'empty string clears'         => [0, '', ''],
+            'empty string clears, timed'  => [1, '', ''],
+            'empty array clears'          => [0, [], []],
+            'empty array clears, timed'   => [1, [], []],
+            'null clears'                 => [0, null, null],
+            // Joomla's calendar filter clears any value whose integer cast is not positive.
+            'zero clears'                 => [1, '0', '0'],
+            'whitespace clears'           => [0, ' ', ' '],
+        ];
+    }
+
+    public function testDateLikeValueForAnotherFieldTypeIsSentUnchanged(): void
+    {
+        $result = $this->captureFieldValuePatch(
+            $this->fieldRecord(['name' => 'note', 'type' => 'text']),
+            ['note' => '2026-12-31 12:00:52']
+        );
+
+        $this->assertSame(['note' => '2026-12-31 12:00:52'], $result['patch']['body']);
+    }
+
+    public function testCalendarFieldParamsStoredAsJsonAreRead(): void
+    {
+        $result = $this->captureFieldValuePatch(
+            $this->fieldRecord(['name' => 'expires', 'type' => 'calendar', 'fieldparams' => '{"showtime":"0"}']),
+            ['expires' => '2026-12-31 12:00:52']
+        );
+
+        $this->assertSame(['expires' => '2026-12-31'], $result['patch']['body']);
+    }
+
+    /**
+     * @dataProvider unreadableCalendarValues
+     */
+    public function testUnreadableCalendarValueIsRejectedBeforeWriting(int $showTime, mixed $value, string $expectedFormat): void
+    {
+        $result = $this->captureFieldValuePatch(
+            $this->fieldRecord(['name' => 'expires', 'type' => 'calendar', 'fieldparams' => ['showtime' => $showTime]]),
+            ['expires' => $value]
+        );
+
+        $this->assertNull($result['patch'], 'An unreadable date reached Joomla');
+        $this->assertStringContainsString('expires', $this->errorText($result['response']));
+        $this->assertStringContainsString($expectedFormat, $this->errorText($result['response']));
+    }
+
+    /**
+     * @return array<string, array{0:int, 1:mixed, 2:string}>
+     */
+    public static function unreadableCalendarValues(): array
+    {
+        return [
+            'words'                => [0, 'next tuesday', 'YYYY-MM-DD'],
+            'day first'            => [0, '31/12/2026', 'YYYY-MM-DD'],
+            'no such day'          => [0, '2026-02-30', 'YYYY-MM-DD'],
+            'no such day, timed'   => [1, '2026-02-30 10:00:00', 'YYYY-MM-DD HH:MM:SS'],
+            'no such hour'         => [1, '2026-12-31 25:00:00', 'YYYY-MM-DD HH:MM:SS'],
+            'trailing junk'        => [1, '2026-12-31 noon', 'YYYY-MM-DD HH:MM:SS'],
+            'not a string'         => [0, 20261231, 'YYYY-MM-DD'],
+        ];
+    }
+
     // --- helpers ---------------------------------------------------------
+
+    /**
+     * Run set_item_field_values against one stubbed field definition and return the PATCH that
+     * resulted (null when nothing was sent) with the tool response.
+     *
+     * @param  array<string, mixed>  $field   A field record as list_fields returns it
+     * @param  array<string, mixed>  $values
+     * @return array{patch:array{path:string, body:array<string, mixed>}|null, response:array<string, mixed>}
+     */
+    private function captureFieldValuePatch(array $field, array $values): array
+    {
+        $captured = null;
+        $rest = $this->createRestMock();
+        $rest->method('get')->willReturnCallback(
+            static fn (string $path): array => str_contains($path, '/fields/')
+                ? ['data' => [$field]]
+                : ['data' => ['attributes' => []]]
+        );
+        $rest->method('patch')->willReturnCallback(
+            static function (string $path, array $body) use (&$captured): array {
+                $captured = ['path' => $path, 'body' => $body];
+
+                return [];
+            }
+        );
+
+        $response = $this->callTool($this->makeService($rest), 'set_item_field_values', [
+            'context' => 'com_content.article',
+            'item_id' => 425,
+            'values' => $values,
+        ]);
+
+        return ['patch' => $captured, 'response' => $response];
+    }
 
     /**
      * Run update_field against a stubbed existing record and return the PATCH that resulted.

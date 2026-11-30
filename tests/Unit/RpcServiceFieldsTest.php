@@ -905,7 +905,105 @@ class RpcServiceFieldsTest extends TestCase
         ];
     }
 
+    public function testRejectedFieldValueWriteNamesJoomlasErrorAndTheWrite(): void
+    {
+        $response = $this->failFieldValueWrite(
+            $this->apiFailure(500, '{"errors":[{"title":"Invalid field: Expires on","code":500}]}'),
+            ['expires' => '2026-12-31', 'region' => 'emea']
+        );
+        $text = $this->errorText($response);
+
+        $this->assertStringContainsString('Invalid field: Expires on', $text);
+        $this->assertStringContainsString('com_content.article', $text);
+        $this->assertStringContainsString('425', $text);
+        $this->assertStringContainsString('expires, region', $text);
+    }
+
+    /**
+     * @dataProvider unexplainedFieldValueWriteFailures
+     */
+    public function testUnexplainedFieldValueWriteFailureStillNamesTheWrite(int $status, string $body, string $expected): void
+    {
+        $text = $this->errorText($this->failFieldValueWrite(
+            $this->apiFailure($status, $body),
+            ['expires' => '2026-12-31']
+        ));
+
+        $this->assertStringContainsString($expected, $text);
+        $this->assertStringContainsString('expires on com_content.article item 425', $text);
+    }
+
+    /**
+     * @return array<string, array{0:int, 1:string, 2:string}>
+     */
+    public static function unexplainedFieldValueWriteFailures(): array
+    {
+        return [
+            '400 with a title'     => [400, '{"errors":[{"title":"Bad Request"}]}', 'HTTP 400: Bad Request'],
+            '500 with no title'    => [500, '{"errors":[{"code":500}]}', 'HTTP 500'],
+        ];
+    }
+
+    public function testNonJsonFieldValueWriteFailureStillNamesTheWrite(): void
+    {
+        // What RestClient throws when the API answers with an HTML error page instead of JSON.
+        $text = $this->errorText($this->failFieldValueWrite(
+            new \RuntimeException(
+                'The Joomla Web Services API returned HTML instead of JSON (HTTP 500) for'
+                . ' api/index.php/v1/content/articles/425. The request did not reach Joomla\'s API application.'
+            ),
+            ['expires' => '2026-12-31']
+        ));
+
+        $this->assertStringContainsString('returned HTML instead of JSON (HTTP 500)', $text);
+        $this->assertStringContainsString('expires on com_content.article item 425', $text);
+    }
+
+    public function testFailedFieldValueWriteDropsTheCachedArticle(): void
+    {
+        $cache = new CacheService(new SimpleArrayCache());
+        $cache->remember('article:425', static fn (): array => ['stale']);
+
+        $this->failFieldValueWrite(
+            $this->apiFailure(500, '{"errors":[{"title":"Internal error"}]}'),
+            ['expires' => '2026-12-31'],
+            $cache
+        );
+
+        // A 500 can come after the item was stored (a content plugin failing in onContentAfterSave),
+        // so a failed write cannot be trusted to have changed nothing.
+        $this->assertSame('miss', $cache->remember('article:425', static fn (): string => 'miss'));
+    }
+
     // --- helpers ---------------------------------------------------------
+
+    /**
+     * Run set_item_field_values for two known text fields against a REST client whose PATCH throws
+     * the given failure, and return the tool response.
+     *
+     * @param  array<string, mixed>  $values
+     * @return array<string, mixed>
+     */
+    private function failFieldValueWrite(\Throwable $failure, array $values, ?CacheService $cache = null): array
+    {
+        $rest = $this->createRestMock();
+        $rest->method('get')->willReturn(['data' => [
+            $this->fieldRecord(['id' => 7, 'name' => 'expires']),
+            $this->fieldRecord(['id' => 8, 'name' => 'region']),
+        ]]);
+        $rest->method('patch')->willThrowException($failure);
+
+        $service = $this->makeService($rest, false, $cache);
+        $response = $this->callTool($service, 'set_item_field_values', [
+            'context' => 'com_content.article',
+            'item_id' => 425,
+            'values' => $values,
+        ]);
+
+        $this->assertTrue($service->wasLastCallFailed());
+
+        return $response;
+    }
 
     /**
      * Run set_item_field_values against one stubbed field definition and return the PATCH that
@@ -987,6 +1085,18 @@ class RpcServiceFieldsTest extends TestCase
         $attributes += ['id' => 7, 'name' => 'region', 'title' => 'Region', 'type' => 'text'];
 
         return ['type' => 'fields', 'id' => (string) $attributes['id'], 'attributes' => $attributes];
+    }
+
+    /**
+     * The exception Guzzle raises for an API error response: ClientException for 4xx,
+     * ServerException for 5xx.
+     */
+    private function apiFailure(int $status, string $body): \GuzzleHttp\Exception\RequestException
+    {
+        return \GuzzleHttp\Exception\RequestException::create(
+            new \GuzzleHttp\Psr7\Request('PATCH', 'https://example.test/api/index.php/v1/content/articles/425'),
+            new \GuzzleHttp\Psr7\Response($status, [], $body)
+        );
     }
 
     private function notFound(): \GuzzleHttp\Exception\RequestException

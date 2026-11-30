@@ -5649,6 +5649,14 @@ class RpcService
      */
     private function clientErrorMessage(\Throwable $e, string $fallback): string
     {
+        return $this->callerSafeMessage($e) ?? $fallback;
+    }
+
+    /**
+     * The client-facing message for $e under the rule above, or null when $e is not safe to describe.
+     */
+    private function callerSafeMessage(\Throwable $e): ?string
+    {
         if ($e instanceof GuzzleException) {
             return $this->describeHttpFailure($e);
         }
@@ -5657,7 +5665,7 @@ class RpcService
 
         return $class === \InvalidArgumentException::class || $class === \RuntimeException::class
             ? $e->getMessage()
-            : $fallback;
+            : null;
     }
 
     /**
@@ -6277,7 +6285,29 @@ class RpcService
             }
         }
 
-        $this->rest->patch($route['path'] . '/' . $itemId, $values);
+        try {
+            $this->rest->patch($route['path'] . '/' . $itemId, $values);
+        } catch (\Throwable $e) {
+            // A 500 can come after the item was stored (a plugin failing in onContentAfterSave), so
+            // a failed write is not proof that nothing changed.
+            $this->invalidateFieldValueItemCaches($context, $itemId);
+
+            $message = $this->callerSafeMessage($e);
+
+            if ($message === null) {
+                throw $e;
+            }
+
+            // Joomla's validation error names only the field's label, so say which write it refused
+            // for the caller to find the value to fix.
+            throw new \RuntimeException(
+                $message . ' (setting ' . implode(', ', array_keys($values))
+                    . ' on ' . $context . ' item ' . $itemId . ')',
+                0,
+                $e
+            );
+        }
+
         $this->invalidateFieldValueItemCaches($context, $itemId);
 
         return $this->getItemFieldValues(['context' => $context, 'item_id' => $itemId]);

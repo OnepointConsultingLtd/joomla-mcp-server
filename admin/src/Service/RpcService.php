@@ -5649,6 +5649,14 @@ class RpcService
      */
     private function clientErrorMessage(\Throwable $e, string $fallback): string
     {
+        return $this->callerSafeMessage($e) ?? $fallback;
+    }
+
+    /**
+     * The client-facing message for $e under the rule above, or null when $e is not safe to describe.
+     */
+    private function callerSafeMessage(\Throwable $e): ?string
+    {
         if ($e instanceof GuzzleException) {
             return $this->describeHttpFailure($e);
         }
@@ -5657,7 +5665,7 @@ class RpcService
 
         return $class === \InvalidArgumentException::class || $class === \RuntimeException::class
             ? $e->getMessage()
-            : $fallback;
+            : null;
     }
 
     /**
@@ -6247,15 +6255,18 @@ class RpcService
             throw new \InvalidArgumentException('values is required and must name at least one field');
         }
 
-        $known = [];
+        /** @var array<string, array<string, mixed>> $fields */
+        $fields = [];
 
         foreach ($this->fetchAllFieldRecords($this->fieldsPath($context), $context) as $record) {
             $name = (string) ($record['attributes']['name'] ?? '');
 
             if ($name !== '') {
-                $known[] = $name;
+                $fields[$name] = $record['attributes'];
             }
         }
+
+        $known = array_keys($fields);
 
         // Joomla drops keys that do not match a field name without complaining, which would read
         // back to the caller as a successful no-op. Reject them before writing anything.
@@ -6268,10 +6279,89 @@ class RpcService
             );
         }
 
-        $this->rest->patch($route['path'] . '/' . $itemId, $values);
+        foreach ($values as $name => $value) {
+            if (($fields[$name]['type'] ?? '') === 'calendar') {
+                $values[$name] = $this->normaliseCalendarFieldValue((string) $name, $fields[$name], $value);
+            }
+        }
+
+        try {
+            $this->rest->patch($route['path'] . '/' . $itemId, $values);
+        } catch (\Throwable $e) {
+            // A 500 can come after the item was stored (a plugin failing in onContentAfterSave), so
+            // a failed write is not proof that nothing changed.
+            $this->invalidateFieldValueItemCaches($context, $itemId);
+
+            $message = $this->callerSafeMessage($e);
+
+            if ($message === null) {
+                throw $e;
+            }
+
+            // Joomla's validation error names only the field's label, so say which write it refused
+            // for the caller to find the value to fix.
+            throw new \RuntimeException(
+                $message . ' (setting ' . implode(', ', array_keys($values))
+                    . ' on ' . $context . ' item ' . $itemId . ')',
+                0,
+                $e
+            );
+        }
+
         $this->invalidateFieldValueItemCaches($context, $itemId);
 
         return $this->getItemFieldValues(['context' => $context, 'item_id' => $itemId]);
+    }
+
+    /**
+     * Joomla's calendar field filters a submitted value with DateTime::createFromFormat() and the
+     * field's exact format, and fails the whole item save as "Invalid field" on a mismatch. The
+     * format depends on the field's showtime setting.
+     *
+     * The format comes from the DATE_FORMAT_FILTER_DATE(TIME) language strings, which some language
+     * packs change (ru-RU uses d.m.Y), but Joomla's API application never loads the site language:
+     * it builds its Language with no code, which falls back to en-GB. So the en-GB formats hold.
+     *
+     * @param  array<string, mixed>  $field  The field record
+     */
+    private function normaliseCalendarFieldValue(string $name, array $field, mixed $value): mixed
+    {
+        // Joomla's filter clears the field for any value whose integer cast is not positive ('', '0',
+        // whitespace, null), so those pass through as the clears they already are.
+        if ($value === null || $value === [] || (is_string($value) && in_array(trim($value), ['', '0'], true))) {
+            return $value;
+        }
+
+        $showTime = (bool) ($this->decodeFieldRegistry($field['fieldparams'] ?? null)['showtime'] ?? false);
+        $pattern = '/^(\d{4})-(\d{2})-(\d{2})(?:[ T](\d{2}):(\d{2})(?::(\d{2}))?)?$/';
+
+        if (
+            !is_string($value)
+            || preg_match($pattern, trim($value), $m) !== 1
+            || !checkdate((int) $m[2], (int) $m[3], (int) $m[1])
+            || (int) ($m[4] ?? 0) > 23
+            || (int) ($m[5] ?? 0) > 59
+            || (int) ($m[6] ?? 0) > 59
+        ) {
+            [$kind, $format] = $showTime ? ['with', 'YYYY-MM-DD HH:MM:SS'] : ['without', 'YYYY-MM-DD'];
+
+            throw new \InvalidArgumentException(
+                'Field "' . $name . '" is a calendar field ' . $kind . ' a time, so its value must be a date in'
+                . ' the form ' . $format . ', or an empty string to clear it. Got: '
+                . json_encode($value, JSON_UNESCAPED_UNICODE)
+            );
+        }
+
+        $date = $m[1] . '-' . $m[2] . '-' . $m[3];
+
+        if (!$showTime) {
+            return $date;
+        }
+
+        // Unmatched optional groups come back as '' or are absent, depending on their position.
+        $part = static fn (int $i): string => ($m[$i] ?? '') !== '' ? $m[$i] : '00';
+
+        return $date . ' ' . $part(4) . ':' . $part(5) . ':' . $part(6);
     }
 
     // --- com_fields helpers ----------------------------------------------

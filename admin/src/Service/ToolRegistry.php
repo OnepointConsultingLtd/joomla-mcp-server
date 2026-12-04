@@ -2421,7 +2421,7 @@ class ToolRegistry
 
         $this->register([
             'name' => 'set_item_field_values',
-            'description' => 'Set custom field values on one item (an article, contact or user). "values" is keyed by each field\'s technical name — use find_field_by_name or list_fields to resolve names first; unknown names are rejected rather than silently ignored. Fields you do not mention keep their current values. For list, radio and checkboxes fields send the stored option value, not its label. Sending an empty string or empty array clears that field\'s value. Joomla\'s Web Services API cannot write field values for com_content.categories or com_contact.mail, so those contexts are rejected.',
+            'description' => 'Set custom field values on one item (an article, contact or user). "values" is keyed by each field\'s technical name — use find_field_by_name or list_fields to resolve names first; unknown names are rejected rather than silently ignored. Fields you do not mention keep their current values. For list, radio and checkboxes fields send the stored option value, not its label. For calendar fields send a date as YYYY-MM-DD, or YYYY-MM-DD HH:MM:SS when the field\'s fieldparams.showtime is on (a T separator and a time without seconds are also accepted); a time sent to a field without one is dropped, and a date-only value sent to a field with one gets 00:00:00. Sending an empty string or empty array clears that field\'s value. Joomla\'s Web Services API cannot write field values for com_content.categories or com_contact.mail, so those contexts are rejected.',
             'inputSchema' => [
                 'type' => 'object',
                 'properties' => [

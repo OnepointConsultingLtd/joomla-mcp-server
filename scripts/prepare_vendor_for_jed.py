@@ -48,7 +48,9 @@ CONSECUTIVE_ESCAPES = re.compile(
 # Alternatives must stay mutually exclusive: an escape alternative alongside \\. would
 # let \" match two ways per repetition, i.e. exponential backtracking on an unterminated string.
 DOUBLE_QUOTED_STRING = re.compile(r'"((?:[^"\\]|\\.)*)"')
-RAWURLDECODE_CALL = re.compile(r"\brawurldecode\s*\(")
+# Consume a leading namespace separator too: the replacement brings its own, and
+# \rawurldecode( would otherwise become \\call_user_func( (Guzzle 7.17 writes it that way).
+RAWURLDECODE_CALL = re.compile(r"\\?\brawurldecode\s*\(")
 
 # Literal replacements for patterns that confuse naive quoted-string scanning (e.g. PHP '').
 LITERAL_HEX_REPLACEMENTS = (

@@ -1,0 +1,4 @@
+-- 1.12.1 fixes set_item_field_values handling of calendar custom fields and improves
+-- error diagnostics on refused writes, so there is no schema change.
+-- The file exists because Joomla applies update SQL by version filename: without it
+-- the 1.12.1 step is missing from the upgrade sequence.

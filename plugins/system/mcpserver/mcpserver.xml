@@ -6,7 +6,7 @@
     <copyright>Copyright (C) 2026 Onepoint Consulting Ltd</copyright>
     <creationDate>2026-11-15</creationDate>
     <!-- Synced from mcpserver.xml by build.sh. -->
-    <version>1.12.0</version>
+    <version>1.12.1</version>
     <license>GPL-2.0-or-later</license>
     <description>PLG_SYSTEM_MCPSERVER_XML_DESCRIPTION</description>
     <namespace path="src">Joomla\Plugin\System\Mcpserver</namespace>

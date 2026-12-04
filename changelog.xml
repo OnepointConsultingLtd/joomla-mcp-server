@@ -3,6 +3,28 @@
     <changelog>
         <element>pkg_mcpserver</element>
         <type>package</type>
+        <version>1.12.1</version>
+        <fix>
+            <item>Fixed set_item_field_values failing with HTTP 500 "Invalid field" when a calendar custom field was sent a date in the wrong form for its Show Time setting.</item>
+        </fix>
+        <change>
+            <item>When Joomla refuses a set_item_field_values save, the error now also names the fields sent, the context and the item ID, alongside Joomla's own message (such as Invalid field: Expires on). Joomla's message names only the field's label.</item>
+        </change>
+    </changelog>
+    <changelog>
+        <element>com_mcpserver</element>
+        <type>component</type>
+        <version>1.12.1</version>
+        <fix>
+            <item>Fixed set_item_field_values failing with HTTP 500 "Invalid field" when a calendar custom field was sent a date in the wrong form for its Show Time setting.</item>
+        </fix>
+        <change>
+            <item>When Joomla refuses a set_item_field_values save, the error now also names the fields sent, the context and the item ID, alongside Joomla's own message (such as Invalid field: Expires on). Joomla's message names only the field's label.</item>
+        </change>
+    </changelog>
+    <changelog>
+        <element>pkg_mcpserver</element>
+        <type>package</type>
         <version>1.12.0</version>
         <addition>
             <item>Added a Permissions tab to the component Options. The Manage Own Credentials and View Credential Audit actions could not be granted to any user group before, so the self-service Credentials page was only reachable for users with Access Administration Interface (core.manage). The tab also lets you delegate Configure ACL &amp; Options, the new Configure Options (Options without permissions) and Access Administration Interface for this component alone. Users granted Access Administration Interface can revoke other users' credentials. Approving, rejecting and deleting credentials, and pruning the audit trail, still require a Super User.</item>

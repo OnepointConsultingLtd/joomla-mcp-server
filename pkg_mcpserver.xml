@@ -13,7 +13,7 @@
     <copyright>Copyright (C) 2026 Onepoint Consulting Ltd</copyright>
     <license>GPL-2.0-or-later</license>
     <creationDate>2026-11-15</creationDate>
-    <version>1.12.0</version>
+    <version>1.12.1</version>
     <description>Model Context Protocol server for Joomla: the MCP Server component and its System - MCP Server plugin.</description>
     <packager>Onepoint Consulting Ltd</packager>
     <packagerurl>https://www.onepointltd.com</packagerurl>

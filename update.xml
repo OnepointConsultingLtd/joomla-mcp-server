@@ -3,6 +3,27 @@
     <update>
         <name>MCP Server for Joomla</name>
         <description>Model Context Protocol server for Joomla</description>
+        <element>pkg_mcpserver</element>
+        <type>package</type>
+        <client>site</client>
+        <version>1.12.1</version>
+        <infourl title="MCP Server for Joomla 1.12.1">https://github.com/OnepointConsultingLtd/joomla-mcp-server/releases/tag/v1.12.1</infourl>
+        <changelogurl>https://raw.githubusercontent.com/OnepointConsultingLtd/joomla-mcp-server/master/changelog.xml</changelogurl>
+        <downloads>
+            <downloadurl type="full" format="zip">https://github.com/OnepointConsultingLtd/joomla-mcp-server/releases/download/v1.12.1/pkg_mcpserver-1.12.1.zip</downloadurl>
+        </downloads>
+        <tags>
+            <tag>stable</tag>
+        </tags>
+        <sha256>d90aa0f54bc65a384d74568305ab159bc5f623002d31d77b73e17bf224ea72fb</sha256>
+        <targetplatform name="joomla" version="((4\.)|(5\.)|(6\.))" />
+        <php_minimum>8.1</php_minimum>
+        <maintainer>Onepoint Consulting Ltd</maintainer>
+        <maintainerurl>https://www.onepointltd.com</maintainerurl>
+    </update>
+    <update>
+        <name>MCP Server for Joomla</name>
+        <description>Model Context Protocol server for Joomla</description>
         <element>com_mcpserver</element>
         <type>component</type>
         <client>administrator</client>
